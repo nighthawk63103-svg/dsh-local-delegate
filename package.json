@@ -1,0 +1,22 @@
+{
+  "name": "@local/dsh-local-delegate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Delegate small text-only tasks to a local LM Studio model.",
+  "exports": {
+    ".": "./index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {},
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

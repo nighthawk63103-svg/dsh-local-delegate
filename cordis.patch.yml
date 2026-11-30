@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-local-delegate
+      name: '@local/dsh-local-delegate'
+      config: {}
