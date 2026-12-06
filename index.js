@@ -95,6 +95,19 @@ function findConfigFile() {
       current = parent;
     }
   }
+
+  // Last resort: the config location documented for DSH deployments. A plugin
+  // loaded from a profile's node_modules may sit far away from any project tree,
+  // so neither __dirname nor cwd has the file above it.
+  const home = (process.env.HOME || '').trim();
+  if (home) {
+    const candidate = path.join(home, 'ai', CONFIG_NAME);
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Still missing; report the error below.
+    }
+  }
   return null;
 }
 
