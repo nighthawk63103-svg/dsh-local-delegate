@@ -44,14 +44,24 @@
 ```json
 {
   "endpoints": [
-    { "name": "local-ru",   "baseUrl": "http://127.0.0.1:1234/v1", "model": "vikhr-gemma-2b-instruct" },
-    { "name": "local-code", "baseUrl": "http://127.0.0.1:1234/v1", "model": "qwen2.5-coder-3b-instruct-heretic" }
+    {
+      "name": "local-ru",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "model": "vikhr-gemma-2b-instruct-8k",
+      "limits": { "maxInputChars": 15000, "maxOutputTokens": 300 }
+    },
+    {
+      "name": "local-code",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "model": "qwen2.5-coder-3b-8k",
+      "limits": { "maxInputChars": 20000, "maxOutputTokens": 120 }
+    }
   ],
   "default": "local-ru",
-  "limits": { "maxInputChars": 8000, "maxOutputTokens": 200, "timeoutMs": 90000 },
-  "promptTemplate": "Выполни ровно одну задачу: {{task}}. Ответь без вступлений, без пояснений, без перевода, только результат. Не более {{maxTokens}} токенов.",
+  "limits": { "maxInputChars": 12000, "maxOutputTokens": 300, "timeoutMs": 60000 },
+  "promptTemplate": "Do exactly one task: {{task}}. Answer with the result only, no preamble, no explanations. At most {{maxTokens}} tokens.",
   "policy": {
-    "allowed": ["summarize","rewrite","extract","translate","classify"],
+    "allowed": ["summarize","rewrite","extract","translate","classify","shorten","proofread"],
     "forbidden": ["write code to disk","run commands","read local files","plan architecture","generate full files"]
   }
 }
@@ -73,7 +83,12 @@
 | `system` | string | нет | System-сообщение локальной модели; пустое — не отправляется. |
 | `endpoint` | string | нет | Имя endpoint'а из `local-models.json`. Неизвестное имя → `ERROR: unknown endpoint "…"`. |
 | `model` | string | нет | Переопределение `model` для запроса; по умолчанию — `model` endpoint'а. |
-| `maxOutputTokens` | integer | нет | Желаемый лимит вывода; обрезается до `limits.maxOutputTokens`. |
+| `maxOutputTokens` | integer | нет | Обрезается до `maxOutputTokens` выбранного endpoint. |
+
+Лимиты задаются глобально в `limits` и переопределяются у любого endpoint полем
+`limits` (`maxInputChars`, `maxOutputTokens`, `timeoutMs`). Незаданные поля
+наследуются из глобального блока. Проверка размера входа выполняется после
+выбора endpoint, поэтому у каждой модели свой порог.
 
 Порядок выбора endpoint: `endpoint` по имени → `config.default` → первый
 endpoint, ответивший на `GET /models` (этот зонд выполняется, только если в
