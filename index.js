@@ -22,8 +22,8 @@ const DEFAULT_LIMITS = Object.freeze({
 });
 
 const DEFAULT_PROMPT_TEMPLATE =
-  'Выполни ровно одну задачу: {{task}}. Ответь без вступлений и без лишних ' +
-  'пояснений, только результат. Не более {{maxTokens}} токенов.';
+  'Do exactly one task: {{task}}. Answer with the result only, no preamble, no ' +
+  'explanations. At most {{maxTokens}} tokens.';
 
 const DEFAULT_POLICY = Object.freeze({
   allowed: ['summarize', 'rewrite', 'extract', 'translate', 'classify'],
