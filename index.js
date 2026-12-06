@@ -123,25 +123,33 @@ function endpointName(entry, index) {
 
 function normalizeConfig(parsed) {
   const source = parsed && typeof parsed === 'object' ? parsed : {};
-  const endpoints = (Array.isArray(source.endpoints) ? source.endpoints : [])
-    .map((entry, index) => {
-      if (!entry || typeof entry !== 'object') return null;
-      const baseUrl = typeof entry.baseUrl === 'string' ? entry.baseUrl.trim() : '';
-      if (!baseUrl) return null;
-      return {
-        name: endpointName(entry, index),
-        baseUrl: baseUrl.replace(/\/+$/, ''),
-        model: typeof entry.model === 'string' ? entry.model.trim() : '',
-      };
-    })
-    .filter(Boolean);
-
   const rawLimits = source.limits && typeof source.limits === 'object' ? source.limits : {};
   const limits = {
     maxInputChars: toPositiveInt(rawLimits.maxInputChars, DEFAULT_LIMITS.maxInputChars),
     maxOutputTokens: toPositiveInt(rawLimits.maxOutputTokens, DEFAULT_LIMITS.maxOutputTokens),
     timeoutMs: toPositiveInt(rawLimits.timeoutMs, DEFAULT_LIMITS.timeoutMs),
   };
+
+  // Each endpoint may override any limit; anything omitted is inherited from the
+  // global block above, so a config can stay short.
+  const endpoints = (Array.isArray(source.endpoints) ? source.endpoints : [])
+    .map((entry, index) => {
+      if (!entry || typeof entry !== 'object') return null;
+      const baseUrl = typeof entry.baseUrl === 'string' ? entry.baseUrl.trim() : '';
+      if (!baseUrl) return null;
+      const rawEndpointLimits = entry.limits && typeof entry.limits === 'object' ? entry.limits : {};
+      return {
+        name: endpointName(entry, index),
+        baseUrl: baseUrl.replace(/\/+$/, ''),
+        model: typeof entry.model === 'string' ? entry.model.trim() : '',
+        limits: {
+          maxInputChars: toPositiveInt(rawEndpointLimits.maxInputChars, limits.maxInputChars),
+          maxOutputTokens: toPositiveInt(rawEndpointLimits.maxOutputTokens, limits.maxOutputTokens),
+          timeoutMs: toPositiveInt(rawEndpointLimits.timeoutMs, limits.timeoutMs),
+        },
+      };
+    })
+    .filter(Boolean);
 
   const promptTemplate = typeof source.promptTemplate === 'string' && source.promptTemplate.trim()
     ? source.promptTemplate
@@ -389,16 +397,17 @@ export function apply(ctx) {
         return `REFUSED: delegation is text transformation only (${violation}). Do it yourself.`;
       }
 
-      const inputLimit = config.limits.maxInputChars;
+      const choice = await chooseEndpoint(config, endpointArg);
+      if (choice.error) return `ERROR: ${choice.error}`;
+      const endpoint = choice.endpoint;
+      const limits = endpoint.limits || config.limits;
+
+      const inputLimit = limits.maxInputChars;
       if (taskText.length > inputLimit) {
         return `ERROR: task too large (${taskText.length} > ${inputLimit}). Split it.`;
       }
 
-      const choice = await chooseEndpoint(config, endpointArg);
-      if (choice.error) return `ERROR: ${choice.error}`;
-      const endpoint = choice.endpoint;
-
-      const outputLimit = config.limits.maxOutputTokens;
+      const outputLimit = limits.maxOutputTokens;
       const requestedTokens = Number(maxOutputTokens);
       const maxTokens = Number.isFinite(requestedTokens) && requestedTokens > 0
         ? Math.min(Math.floor(requestedTokens), outputLimit)
@@ -419,7 +428,7 @@ export function apply(ctx) {
       const modelId = (typeof model === 'string' && model.trim()) || endpoint.model;
       if (modelId) payload.model = modelId;
 
-      const timeoutMs = config.limits.timeoutMs;
+      const timeoutMs = limits.timeoutMs;
       const startedAt = Date.now();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
