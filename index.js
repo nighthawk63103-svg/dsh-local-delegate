@@ -1,5 +1,5 @@
 // dsh-local-delegate — route small, text-only transformations to a local
-// LM Studio model, so the cloud model keeps its context for real work.
+// local Ollama model, so the cloud model keeps its context for real work.
 //
 // Zero external dependencies: Node.js >= 22 built-ins and the global fetch.
 import fs from 'node:fs';
@@ -22,8 +22,8 @@ const DEFAULT_LIMITS = Object.freeze({
 });
 
 const DEFAULT_PROMPT_TEMPLATE =
-  'Выполни ровно одну задачу: {{task}}. Ответь без вступлений, без пояснений, ' +
-  'без перевода, только результат. Не более {{maxTokens}} токенов.';
+  'Выполни ровно одну задачу: {{task}}. Ответь без вступлений и без лишних ' +
+  'пояснений, только результат. Не более {{maxTokens}} токенов.';
 
 const DEFAULT_POLICY = Object.freeze({
   allowed: ['summarize', 'rewrite', 'extract', 'translate', 'classify'],
@@ -41,10 +41,18 @@ const DEFAULT_POLICY = Object.freeze({
 const DRIFT_PREFIXES = Object.freeze([
   'Вот перевод',
   'Перевод на',
+  'Вот ',
+  'Конечно',
+  'Кратко',
+  'Итог',
+  'Пересказ',
   'Here is',
   'It seems',
   'Sure,',
   'I can translate',
+  'Summary',
+  'Translation',
+  'As an AI',
 ]);
 
 // Every tool returns a canonical string; the renderer maps it to model-facing
@@ -178,8 +186,15 @@ const POLICY_RULES = Object.freeze([
   {
     reason: 'write code to disk',
     patterns: [
-      /\b(?:write|save|create|modify|edit|delete|overwrite|patch|add|insert|update|replace)\b[^.!?;\n]{0,80}?(?:files?|director(?:y|ies)|folders?|\.(?:dart|js|ts|py|json|md|yaml|yml)\b|to disk|on disk|source code)\b/i,
+      // Verb + the words "file/directory/folder". File extensions are deliberately
+      // absent: a filename like "cordis.patch.yml" contains the verb "patch" and
+      // used to get every harmless description task refused.
+      /\b(?:write|save|create|modify|edit|delete|overwrite|patch|add|insert|update|replace)\b\s+(?:the\s+|a\s+|an\s+|new\s+|this\s+|some\s+)?(?:files?|director(?:y|ies)|folders?)\b/i,
+      /\b(?:write|save|create|modify|edit|delete|overwrite|patch|add|insert|update|replace)\b[^.!?;\n]{0,80}?(?:to disk|on disk|source code)\b/i,
+      // A path-like argument after the verb ("create ./lib/x.dart").
+      /\b(?:write|save|create|modify|edit|delete|overwrite|patch)\b\s+(?:to\s+)?(?:\.{0,2}\/|~\/|\/|[a-z]:\\)\S*/i,
       /(?:созда|запиш|сохран|измен|удал|переимен|допиш|добав|встав|обнов|замен|прав)\p{L}*[^.!?;\n]{0,80}?(?:файл\p{L}*|директори\p{L}*|папк\p{L}*|скрипт\p{L}*|код\p{L}*|исходник\p{L}*|на диск)/iu,
+      /(?:созда|запиш|сохран|измен|удал|переимен|допиш|добав|встав|обнов|замен|прав)\p{L}*\s+(?:в\s+)?(?:\.{0,2}\/|~\/|\/)\S*/iu,
     ],
   },
   {
@@ -299,7 +314,7 @@ export function apply(ctx) {
   // Health of every configured endpoint, one line per endpoint. Never throws.
   ctx.tools.register({
     name: 'local_status',
-    description: 'Check which local LM Studio endpoints are up, with model count and latency.',
+    description: 'Check which local Ollama endpoints are up, with model count and latency.',
     parameters: {
       type: 'object',
       properties: {},
@@ -320,7 +335,7 @@ export function apply(ctx) {
     name: 'delegate_to_local',
     description:
       'Send one small text transformation (summarize, rewrite, extract, translate, classify) ' +
-      'to a local LM Studio model. Never for code edits, commands, file reads, architecture, or file generation.',
+      'to a local Ollama model. Never for code edits, commands, file reads, architecture, or file generation.',
     parameters: {
       type: 'object',
       properties: {
